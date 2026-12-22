@@ -16,7 +16,7 @@ Windows 优先用发布页的 `Iridium-Setup-<版本>-<架构>.exe`。安装器�
 - 开始菜单快捷方式默认勾选，建在 `Iridium` 文件夹里（`Iridium` 和 `卸载 Iridium`）；桌面图标默认勾选，可在任务页取消。卸载入口也在 Windows 设置 › 应用 › Iridium。
 - 命令行安装：`Iridium-Setup-<版本>-amd64.exe /VERYSILENT /CURRENTUSER /MERGETASKS=startmenuicon,desktopicon`；ARM64 换对应文件；`/LANG=chinesesimplified` 可强制简体中文。
 - `install.ps1` 也装到 `%LOCALAPPDATA%\Programs\Iridium`；发布包里的原始 exe 和 `install.sh` 不受影响。
-- 程序内更新在“仅为我安装”时可原地替换二进制；所有用户安装在 `%ProgramFiles%` 下会弹 UAC，允许后由新版的提权助手自动覆盖原安装目录并继续重启。两种方式都保留正在跑的 holder。重跑安装器前请先退出窗口和后台服务（`ir stop`）；安装器不会用 Restart Manager 结束 holder。
+- 程序内更新在“仅为我安装”时可原地替换二进制；所有用户安装在 `%ProgramFiles%` 下会弹 UAC，允许后由新版的提权助手自动覆盖原安装目录并继续重启。两种方式都保留正在跑的 holder。程序仍在后台运行时重跑安装器，安装器会先把原 `iridium.exe` 改名为 `iridium.exe.old.<数字>` 再写入新版，不会用 Restart Manager 结束后台服务或 holder。
 
 ## 退出与托盘
 
@@ -34,7 +34,7 @@ Windows 优先用发布页的 `Iridium-Setup-<版本>-<架构>.exe`。安装器�
 | Iridium 的缓存 | `%LOCALAPPDATA%\Iridium\cache`（`ir-shadow`、`computer-use`）；桌面 WebView2 数据在同一 Iridium 目录的 `WebView2` |
 | 更新事务文件 | 程序旁边的 `iridium.exe.*`、`.iridium-update-*`；更新器清理，卸载时一并删 |
 
-旧版的 `%LOCALAPPDATA%\ir-cu` 和 `%TEMP%\ir-shadow` 会在新程序启动时搬到 `%LOCALAPPDATA%\Iridium\cache`。旧版把程序放在 `%LOCALAPPDATA%\Iridium` 下的，安装器把旧程序改名为 `.old`（不结束正在运行的 holder），保留数据；安装助手把已有登录任务改到新程序。
+旧版的 `%LOCALAPPDATA%\ir-cu` 和 `%TEMP%\ir-shadow` 会在新程序启动时搬到 `%LOCALAPPDATA%\Iridium\cache`。旧版把程序放在 `%LOCALAPPDATA%\Iridium` 下的，安装器把旧程序改名为 `iridium.exe.old.<数字>`（不结束正在运行的 holder），保留数据；安装助手把已有登录任务改到新程序。
 
 ## 卸载
 
@@ -49,4 +49,4 @@ Windows 优先用发布页的 `Iridium-Setup-<版本>-<架构>.exe`。安装器�
 powershell -ExecutionPolicy Bypass -File scripts\windows-installer.ps1 -Exe dist\iridium-app-windows-amd64.exe -Version v0.3.1 -Arch amd64
 ```
 
-发布工作流在 Windows runner 上用同一个脚本生成 amd64 和 arm64 安装包并校验进 `SHA256SUMS`。安装器图标由 `go run ./internal/desktop/sign ico` 生成。
+发布工作流在主发布完成后，用同一个脚本在 Windows runner 上生成 amd64 和 arm64 安装包并补传到对应 Release（不阻塞主发布，也不计入 `SHA256SUMS`）。安装器图标由 `go run ./internal/desktop/sign ico` 生成。

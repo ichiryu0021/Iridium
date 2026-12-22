@@ -1,0 +1,36 @@
+name: windows
+
+on:
+  pull_request:
+    paths:
+      - 'packaging/windows/**'
+      - 'scripts/windows-installer.ps1'
+      - '**/*_windows.go'
+      - '**/*_windows_test.go'
+      - 'internal/apppath/**'
+      - 'internal/install/**'
+      - 'internal/update/**'
+      - 'internal/joinscript/install.ps1'
+      - '.github/workflows/windows.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Windows file locks, paths and update helper
+        run: |
+          go test ./internal/apppath ./internal/install
+          go test ./internal/update -run TestReplaceInstalledBinaryOnlyAllUsersSetup

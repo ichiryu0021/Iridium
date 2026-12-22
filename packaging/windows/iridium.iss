@@ -338,23 +338,33 @@ begin
     RunInstalledUninstaller;
 end;
 
-procedure CurStepChanged(CurStep: TSetupStep);
+procedure ParkExistingExe(Dir: String);
 var
-  OldExe, OldBak, OldDir: String;
+  Exe, Bak, Stamp: String;
+  N: Integer;
+begin
+  Exe := AddBackslash(Dir) + 'iridium.exe';
+  if not FileExists(Exe) then
+    Exit;
+  Stamp := GetDateTimeString('yyyymmddhhnnss', #0, #0);
+  Bak := Exe + '.old.' + Stamp;
+  N := 0;
+  while FileExists(Bak) and not DeleteFile(Bak) do
+  begin
+    N := N + 1;
+    Bak := Exe + '.old.' + Stamp + IntToStr(N);
+  end;
+  RenameFile(Exe, Bak);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep <> ssInstall then
     Exit;
 
-  // Earlier builds kept iridium.exe in the data directory. Rename only: never call the old
-  // uninstaller here, because it terminates holders and would cut running Agent turns short.
-  // A running old image stays mapped under the backup name; the install helper moves the logon
-  // task to the new binary and removes the old uninstall entry.
-  OldDir := ExpandConstant('{localappdata}\Iridium');
-  OldExe := OldDir + '\iridium.exe';
-  OldBak := OldExe + '.old';
-  if FileExists(OldExe) then
-  begin
-    DeleteFile(OldBak);
-    RenameFile(OldExe, OldBak);
-  end;
+  // Rename any existing binary in the target directory or legacy data directory so Inno can
+  // write the new iridium.exe while background runtime/holders keep the old image mapped.
+  // Pure-digit .old.<digits> names match Iridium's own cleanup rules.
+  ParkExistingExe(ExpandConstant('{app}'));
+  ParkExistingExe(ExpandConstant('{localappdata}\Iridium'));
 end;

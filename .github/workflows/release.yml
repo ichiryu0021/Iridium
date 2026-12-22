@@ -162,45 +162,8 @@ jobs:
           path: dist
           retention-days: 1
 
-  # Windows setup executables: Inno Setup is a build-only dependency. The built Iridium binary is
-  # the same one shipped in the archives; the wizard adds a chosen install path, shortcuts,
-  # Apps & Features registration and an uninstaller around it.
-  installer:
-    needs: [version, build]
-    if: needs.version.outputs.version != ''
-    continue-on-error: true
-    strategy:
-      matrix:
-        arch: [amd64, arm64]
-    runs-on: windows-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: dist-windows-${{ matrix.arch }}
-          path: dist
-      - name: Install Inno Setup
-        shell: powershell
-        run: choco install innosetup --version=6.7.3 -y --no-progress
-      - name: Build Windows setup
-        shell: powershell
-        run: |
-          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\windows-installer.ps1 `
-            -Exe "dist\iridium-app-windows-${{ matrix.arch }}.exe" `
-            -Version "${{ needs.version.outputs.version }}" `
-            -Arch "${{ matrix.arch }}" `
-            -OutputDir "dist"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - uses: actions/upload-artifact@v4
-        with:
-          name: dist-windows-installer-${{ matrix.arch }}
-          path: dist/Iridium-Setup-*.exe
-          retention-days: 1
-
   publish:
-    needs: [version, check, build, installer]
-    if: ${{ !cancelled() && needs.version.result == 'success' && needs.check.result == 'success' && needs.build.result == 'success' }}
+    needs: [version, check, build]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -221,12 +184,11 @@ jobs:
         run: |
           scripts/release.sh "$VERSION" dist finish
           shopt -s nullglob # no patch at all: none listed
-          assets=(dist/*.tar.gz dist/iridium-app-* dist/Iridium-Setup-*.exe dist/install.sh dist/install.ps1 dist/SHA256SUMS dist/*.patch)
           # A beta is a prerelease, its tag made at its commit as it is published: never
           # releases/latest, so neither an Iridium with Beta 更新 off nor the install scripts take it.
           pre="--latest"
           case "$VERSION" in b.*) pre="--prerelease --latest=false --target $GITHUB_SHA" ;; esac
-          gh release create "$VERSION" "${assets[@]}" \
+          gh release create "$VERSION" dist/*.tar.gz dist/iridium-app-* dist/install.sh dist/install.ps1 dist/SHA256SUMS dist/*.patch \
             --title "$VERSION" --notes-file dist/notes.md $pre
       - name: prune betas
         if: github.ref_type == 'branch'
@@ -237,5 +199,48 @@ jobs:
           gh release list --limit 200 --json tagName,isPrerelease,publishedAt \
             --jq '[.[] | select(.isPrerelease and (.tagName | test("^b\\.[0-9a-f]{7}$")))] | sort_by(.publishedAt) | reverse | .[10:] | .[].tagName' |
             while read -r tag; do gh release delete "$tag" --yes --cleanup-tag; done
+
+  # Windows setup executables: built and uploaded after publish so a slow or failing Windows
+  # runner never delays or blocks a release. Inno Setup is installed once for both architectures.
+  installer:
+    needs: [version, build, publish]
+    if: needs.version.outputs.version != ''
+    continue-on-error: true
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dist-windows-*
+          merge-multiple: true
+          path: dist
+      - name: Install Inno Setup
+        shell: powershell
+        run: choco install innosetup --version=6.7.3 -y --no-progress
+      - name: Build Windows setups
+        shell: powershell
+        run: |
+          foreach ($arch in @('amd64', 'arm64')) {
+            powershell -NoProfile -ExecutionPolicy Bypass -File scripts\windows-installer.ps1 `
+              -Exe "dist\iridium-app-windows-$arch.exe" `
+              -Version "${{ needs.version.outputs.version }}" `
+              -Arch "$arch" `
+              -OutputDir "dist"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - name: Upload Windows setups
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          gh release upload "$VERSION" dist/Iridium-Setup-*.exe --clobber
+          notes=$(gh release view "$VERSION" --json body --jq .body)
+          line="Windows 安装包：下载 \`Iridium-Setup-${VERSION}-amd64.exe\`（ARM64 用 \`-arm64\`），可改安装目录并创建桌面和开始菜单快捷方式；在 Windows 设置 › 应用里卸载。"
+          if ! printf '%s\n' "$notes" | grep -Fq "Iridium-Setup-${VERSION}-amd64.exe"; then
+            printf '%s\n\n%s\n' "$notes" "$line" > notes.md
+            gh release edit "$VERSION" --notes-file notes.md
+          fi
       # The dsh plugin went to npm here at Iridium's version, through v0.2.54. Since 2026-11-27 it
       # is a repository of its own (github.com/otae-1204/dsh-remote-iridium), published from there.
