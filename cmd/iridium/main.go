@@ -22,6 +22,7 @@ import (
 
 	cucli "github.com/kumoSleeping/iridium/icu/cli"
 	"github.com/kumoSleeping/iridium/internal/api"
+	"github.com/kumoSleeping/iridium/internal/apppath"
 	"github.com/kumoSleeping/iridium/internal/cli"
 	"github.com/kumoSleeping/iridium/internal/computer/join"
 	"github.com/kumoSleeping/iridium/internal/config"
@@ -50,7 +51,7 @@ const usage = `usage: ir <command>   (iridium is the same program: iridium ir <c
 ` + runtimeUsage + `
   iridium                          the window (from the app's icon), ir started under it
   iridium install [options] [-public <host>], iridium uninstall
-  Windows: iridium install --place, iridium uninstall --app [--quiet] [--purge]
+  Windows: iridium install --place [--all-users], iridium uninstall --app [--quiet] [--purge] [--all-users]
                                    the daemon alone as the user's service (a server), as before ir
                                    start; -public: on the internet through Cloudflare
   iridium push [-i <key>] [-listen <addr>] <user@host>
@@ -81,6 +82,7 @@ func init() {
 
 func main() {
 	netproxy.Install()
+	apppath.AdoptLegacy()
 	cucli.Version = version.Version
 	switch programName {
 	case "ir-cu":
@@ -120,6 +122,8 @@ func main() {
 		os.Exit(startCmd(args)) // iridium [options]: ir start [options]
 	}
 	switch args[0] {
+	case "replace-install":
+		os.Exit(update.ReplaceMain(args[1:]))
 	case "run":
 		os.Exit(runtimeMain(args[1:]))
 	case "window":

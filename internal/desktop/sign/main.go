@@ -4,6 +4,7 @@
 //	go run ./internal/desktop/sign bundle <binary> <dir> <ver>  Iridium.app around a macOS binary, in dir
 //	go run ./internal/desktop/sign zip <app> <zip>              a bundle zipped as it is (signed, its signature kept)
 //	go run ./internal/desktop/sign icons                         the Mac and Windows icons from assets/icon.png (icons.go)
+//	go run ./internal/desktop/sign ico                           the Windows setup icon from assets/icon.png
 package main
 
 import (
@@ -28,6 +29,8 @@ func main() {
 		err = bundle(a[0], a[1], a[2])
 	case "icons":
 		err = icons()
+	case "ico":
+		err = installerIcon()
 	case "zip":
 		if len(a) != 2 {
 			fail("usage: sign zip <app> <zip>")

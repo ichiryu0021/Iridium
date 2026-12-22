@@ -80,17 +80,212 @@ func stopApp(prefix string) error {
 	return err
 }
 
-// UninstallApp removes only the current user's desktop installation.
+// UninstallApp removes only the current user's desktop installation and keeps its data.
 func UninstallApp(purge bool) error {
-	prefix, err := appDir()
+	return UninstallAppAs(purge, false)
+}
+
+// UninstallAppAs removes a desktop installation. Inno Setup removes program files, shortcuts and
+// its own Add/Remove Programs entry after this cleanup; the built-in installer removes its files
+// itself. purge also deletes Iridium's own data, including credentials and caches.
+func UninstallAppAs(purge, allUsers bool) error {
+	self, err := os.Executable()
 	if err != nil {
 		return err
+	}
+	if prefix := filepath.Dir(self); isManaged(prefix) {
+		return launchManagedUninstaller(prefix, purge)
+	}
+	prefix := filepath.Dir(self)
+	if !installedImage(prefix, self) {
+		if prefix, err = defaultProgramDir(); err != nil {
+			return err
+		}
 	}
 	link, err := startMenuLink()
 	if err != nil {
 		return err
 	}
 	return uninstallApp(prefix, link, "iridium", purge)
+}
+
+// launchManagedUninstaller hands a direct `iridium uninstall --app` to Inno's uninstaller, which
+// removes program files, shortcuts and its Apps & Features entry, then runs the helper with
+// --from-setup. --purge is passed through as a switch the uninstaller reads silently.
+func launchManagedUninstaller(prefix string, purge bool) error {
+	unins := filepath.Join(prefix, "unins000.exe")
+	if !fileExists(unins) {
+		return fmt.Errorf("the uninstaller is missing at %s", unins)
+	}
+	args := []string{"/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART"}
+	if purge {
+		args = append(args, "/PURGE")
+	}
+	// A machine-wide installer's uninstaller has requireAdministrator in its manifest; CreateProcess
+	// cannot satisfy that and returns ERROR_ELEVATION_REQUIRED. Use ShellExecute's runas verb so
+	// Windows shows the normal UAC prompt. A user-scope uninstaller runs asInvoker directly.
+	if ManagedAllUsers(prefix) && !windows.GetCurrentProcessToken().IsElevated() {
+		verb, _ := windows.UTF16PtrFromString("runas")
+		file, _ := windows.UTF16PtrFromString(unins)
+		params, _ := windows.UTF16PtrFromString(strings.Join(args, " "))
+		cwd, _ := windows.UTF16PtrFromString(prefix)
+		return windows.ShellExecute(0, verb, file, params, cwd, windows.SW_SHOWNORMAL)
+	}
+	cmd := exec.Command(unins, args...)
+	cmd.Dir = prefix
+	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NO_WINDOW}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	return cmd.Process.Release()
+}
+
+// CleanupManagedInstall is the helper half called by the Inno uninstaller via
+// `uninstall --app --from-setup`. It never launches the uninstaller again.
+func CleanupManagedInstall(purge, allUsers bool) error {
+	self, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	prefix := filepath.Dir(self)
+	if !isManaged(prefix) {
+		return errors.New("this is not an Inno Setup installation")
+	}
+	return uninstallManaged(prefix, purge, allUsers)
+}
+
+// uninstallManaged is the application-owned half of an Inno Setup uninstall: stop Iridium's
+// processes and logon task, remove the PATH entry, and optionally delete user data. Inno then
+// removes the program directory, shortcuts and its Apps & Features entry.
+func uninstallManaged(prefix string, purge, allUsers bool) error {
+	allUsers = ManagedAllUsers(prefix)
+	_, task, err := appTask("iridium")
+	if err != nil {
+		return err
+	}
+	if task != "" && installedImage(prefix, task) {
+		if _, err := runTask("/Delete", "/TN", "iridium", "/F"); err != nil {
+			return err
+		}
+		if err := os.Remove(unitFile("iridium")); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+	}
+	if err := stopApp(prefix); err != nil {
+		return err
+	}
+	if err := envPath(allUsers, prefix, false); err != nil {
+		return err
+	}
+	if allUsers {
+		// Earlier per-user builds may have left the same directory on HKCU's PATH.
+		_ = envPath(false, prefix, false)
+	}
+	if err := os.Remove(filepath.Join(prefix, "ir.cmd")); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	if err := removeLegacyRegistration(prefix); err != nil {
+		return err
+	}
+	// Remove per-user links left by the built-in installer. Inno removes its own Start menu and
+	// desktop entries on completion; doing this early avoids leaving a link after a purge.
+	for _, link := range []func() (string, error){startMenuLink, desktopLink} {
+		if p, err := link(); err == nil {
+			_ = os.Remove(p)
+		}
+	}
+	if purge {
+		return purgeUserData(allUsers)
+	}
+	return nil
+}
+
+func removeLegacyRegistration(prefix string) error {
+	k, err := registry.OpenKey(registry.CURRENT_USER, uninstallKey, registry.QUERY_VALUE)
+	if err != nil {
+		if errors.Is(err, registry.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	loc, _, _ := k.GetStringValue("InstallLocation")
+	k.Close()
+	if !strings.EqualFold(filepath.Clean(loc), filepath.Clean(prefix)) {
+		return nil
+	}
+	if err := registry.DeleteKey(registry.CURRENT_USER, uninstallKey); err != nil && !errors.Is(err, registry.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+// purgeUserData removes Iridium's own profile data. Other programs' agent transcripts (Claude
+// Code, Codex, pi, DSH, agy, OpenCode) are not under these paths and are never deleted.
+func purgeUserData(allUsers bool) error {
+	local := os.Getenv("LOCALAPPDATA")
+	roaming, _ := os.UserConfigDir()
+	temp := os.Getenv("TEMP")
+	if temp == "" {
+		temp = os.TempDir()
+	}
+	dirs := []string{
+		filepath.Join(local, "Iridium"),
+		filepath.Join(roaming, "Iridium"),
+		filepath.Join(local, "ir-cu"),
+		filepath.Join(temp, "ir-shadow"),
+	}
+	if allUsers {
+		dirs = append(dirs, otherUserData()...)
+	}
+	seen := map[string]bool{}
+	for _, dir := range dirs {
+		if dir == "" || !filepath.IsAbs(dir) {
+			continue
+		}
+		dir = filepath.Clean(dir)
+		key := strings.ToLower(dir)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		if err := os.RemoveAll(dir); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// otherUserData lists local and roaming Iridium directories for every profile registered on this
+// machine. It is only used by the explicit purge of a machine-wide installation.
+func otherUserData() []string {
+	k, err := registry.OpenKey(registry.LOCAL_MACHINE, `SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList`, registry.ENUMERATE_SUB_KEYS|registry.QUERY_VALUE)
+	if err != nil {
+		return nil
+	}
+	defer k.Close()
+	names, err := k.ReadSubKeyNames(-1)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, name := range names {
+		sub, err := registry.OpenKey(k, name, registry.QUERY_VALUE)
+		if err != nil {
+			continue
+		}
+		profile, _, err := sub.GetStringValue("ProfileImagePath")
+		sub.Close()
+		if err != nil || !filepath.IsAbs(profile) {
+			continue
+		}
+		out = append(out,
+			filepath.Join(profile, "AppData", "Local", "Iridium"),
+			filepath.Join(profile, "AppData", "Roaming", "Iridium"),
+			filepath.Join(profile, "AppData", "Local", "ir-cu"),
+			filepath.Join(profile, "AppData", "Local", "Temp", "ir-shadow"),
+		)
+	}
+	return out
 }
 
 func uninstallApp(prefix, link, unit string, purge bool) error {
@@ -116,19 +311,31 @@ func uninstallApp(prefix, link, unit string, purge bool) error {
 	if err := registry.DeleteKey(registry.CURRENT_USER, uninstallKey); err != nil && !errors.Is(err, registry.ErrNotExist) {
 		return err
 	}
-	for _, p := range []string{link, filepath.Join(prefix, "ir.cmd")} {
+	desk, _ := desktopLink()
+	for _, p := range []string{link, desk, filepath.Join(prefix, "ir.cmd")} {
 		if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
 			return err
 		}
 	}
 	if purge {
-		user, err := os.UserConfigDir()
-		if err != nil {
-			return err
-		}
-		for _, dir := range []string{filepath.Join(user, "Iridium"), filepath.Join(prefix, "state"), filepath.Join(prefix, "join")} {
-			if err := os.RemoveAll(dir); err != nil {
+		dataRoot, rootErr := legacyAppDir()
+		if rootErr == nil && !strings.EqualFold(filepath.Clean(prefix), filepath.Clean(dataRoot)) {
+			if err := purgeUserData(false); err != nil {
 				return err
+			}
+		} else {
+			user, err := os.UserConfigDir()
+			if err != nil {
+				return err
+			}
+			local := os.Getenv("LOCALAPPDATA")
+			for _, dir := range []string{
+				filepath.Join(user, "Iridium"), filepath.Join(prefix, "state"), filepath.Join(prefix, "join"),
+				filepath.Join(prefix, "cache"), filepath.Join(local, "ir-cu"), filepath.Join(os.TempDir(), "ir-shadow"),
+			} {
+				if err := os.RemoveAll(dir); err != nil {
+					return err
+				}
 			}
 		}
 	}

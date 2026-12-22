@@ -51,6 +51,10 @@ curl -fsSL https://github.com/kumoSleeping/Iridium/releases/latest/download/inst
 
 **Windows (PowerShell)**
 
+推荐下载发布页的 `Iridium-Setup-<版本>-amd64.exe`（ARM64 用 `-arm64`）：安装向导支持 English、简体中文、繁體中文，可以改安装目录，创建桌面和开始菜单快捷方式，并在 Windows「设置 › 应用」里提供卸载入口。
+
+也可以命令行安装：
+
 ```powershell
 irm https://github.com/kumoSleeping/Iridium/releases/latest/download/install.ps1 | iex
 ```
@@ -119,6 +123,7 @@ ir github                                                               # 查看
 | **架构与协议** | [术语表](GLOSSARY.md) · [节点与身份](docs/node.md) · [多节点 Link](docs/link.md) · [路由设计](docs/route.md) · [应用接口 (Satori)](docs/satori.md) · [内部接口](docs/api.md) |
 | **权限与安全** | [权限与单向 Link](docs/access.md) · [网页层与 Passkey](docs/web.md) · [TOKEN 门与权限](docs/gate.md) |
 | **功能与客户端** | [客户端与桌面窗口](docs/app.md) · [频道与角色](docs/channels.md) · [接入别的电脑](docs/exec.md) · [终端与 PTY](docs/term.md) · [语音房间](docs/voice.md) |
+| **Windows** | [依赖、安装目录与卸载清理](docs/windows.md) |
 | **工程与规范** | [设计计划](docs/plan.md) · [数据库结构与升级约定](docs/schema.md) · [前端设计规范](docs/前端设计规范.md) |
 
 ## 许可

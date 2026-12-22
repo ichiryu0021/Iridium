@@ -33,13 +33,6 @@ import (
 // (ir public --host): Cloudflare asks the person to log in once, the rest is done, and the first
 // invite is printed.
 func installCmd(args []string) int {
-	if runtime.GOOS == "windows" && len(args) == 1 && args[0] == "--place" {
-		if err := install.PlaceApp(false); err != nil {
-			log.Print(err)
-			return 1
-		}
-		return 0
-	}
 	fs := flag.NewFlagSet("install", flag.ExitOnError)
 	var rf runFlags
 	rf.registerOwn(fs) // never a join (iridium computer join)
@@ -49,12 +42,36 @@ func installCmd(args []string) int {
 	reload := fs.Bool("reload", true, "run systemctl --user daemon-reload")
 	unit := fs.String("unit", "iridium", "the unit's name (tests: iridium-test-*)")
 	prefix, bin := placeFlags(fs)
+	place := fs.Bool("place", false, "place this Windows program at --prefix and register ir (the setup wizard's step)")
+	allUsers := fs.Bool("all-users", false, "with --place: the installation is machine-wide, so PATH is the system PATH")
 	var env envFlag
 	fs.Var(&env, "env", "NAME=VALUE the service runs with too (repeatable)")
 	fs.Parse(args)
 	if fs.NArg() > 0 {
 		fmt.Fprintf(os.Stderr, "iridium install: %q is not an option\n", fs.Arg(0))
 		return 2
+	}
+	if *place {
+		if runtime.GOOS != "windows" {
+			fmt.Fprintln(os.Stderr, "iridium install: --place is a Windows managed-install operation")
+			return 2
+		}
+		if install.IsManagedDir(*prefix) {
+			if err := install.CompleteManagedSetup(*prefix, *allUsers); err != nil {
+				log.Print(err)
+				return 1
+			}
+			return 0
+		}
+		if *allUsers {
+			fmt.Fprintln(os.Stderr, "iridium install: --all-users applies only to a managed installation")
+			return 2
+		}
+		if err := install.PlaceApp(false); err != nil {
+			log.Print(err)
+			return 1
+		}
+		return 0
 	}
 	if rf.noServer {
 		fmt.Fprintln(os.Stderr, "iridium install: nothing to run: --no-server (ir start --no-server, iridium computer join)")
@@ -86,10 +103,9 @@ func placeFlags(fs *flag.FlagSet) (prefix, bin *string) {
 	home, _ := os.UserHomeDir()
 	defPrefix, defBin := filepath.Join(home, ".local", "opt", "iridium"), filepath.Join(home, ".local", "bin")
 	if runtime.GOOS == "windows" {
-		// %LOCALAPPDATA%\Iridium: the binary and ir.cmd, that folder put on the user's Path.
-		if d := os.Getenv("LOCALAPPDATA"); d != "" {
-			defPrefix = filepath.Join(d, "Iridium")
-		}
+		// A managed installation keeps its chosen directory; a portable copy is placed in
+		// %LOCALAPPDATA%\Programs\Iridium. Data remains in %LOCALAPPDATA%\Iridium.
+		defPrefix = install.ProgramDir()
 		defBin = defPrefix
 	}
 	prefix = fs.String("prefix", defPrefix, "where the binary is kept (copied there when it runs from elsewhere)")

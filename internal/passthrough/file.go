@@ -15,6 +15,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/kumoSleeping/iridium/internal/apppath"
 	"github.com/kumoSleeping/iridium/internal/platform"
 )
 
@@ -93,7 +94,11 @@ func (e Engine) Run(req Request) (Result, error) {
 }
 
 func sessionDir(session string) string {
-	return filepath.Join(os.TempDir(), "ir-shadow", Hash([]byte(session)))
+	base, err := apppath.ShadowBase()
+	if err != nil {
+		base = filepath.Join(os.TempDir(), "ir-shadow")
+	}
+	return filepath.Join(base, Hash([]byte(session)))
 }
 
 // RunFile handles the workspace tools. A local file may have just been
@@ -334,7 +339,14 @@ func render(data []byte, offset, limit int) (Result, error) {
 }
 
 func privateDirs(dir string) error {
-	root := filepath.Clean(os.TempDir())
+	base, err := apppath.ShadowBase()
+	if err != nil {
+		base = filepath.Join(os.TempDir(), "ir-shadow")
+	}
+	root := filepath.Clean(filepath.Dir(base))
+	if err := os.MkdirAll(root, 0o700); err != nil {
+		return err
+	}
 	rel, err := filepath.Rel(root, dir)
 	if err != nil || !filepath.IsLocal(rel) {
 		return errors.New("invalid shadow directory")

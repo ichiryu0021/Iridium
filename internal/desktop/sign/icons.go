@@ -60,7 +60,55 @@ func icons() error {
 			return err
 		}
 	}
-	return nil
+	return installerIcon()
+}
+
+// installerIcon writes the ICO used by the Windows setup compiler. Windows accepts PNG-compressed
+// frames in an ICO, so the same images as the executable resource are reused directly.
+func installerIcon() error {
+	f, err := os.Open("internal/desktop/assets/icon.png")
+	if err != nil {
+		return err
+	}
+	src, err := png.Decode(f)
+	f.Close()
+	if err != nil {
+		return err
+	}
+	sizes := []int{16, 20, 24, 32, 40, 48, 64, 128, 256}
+	imgs := make([][]byte, 0, len(sizes))
+	for _, s := range sizes {
+		dst := image.NewNRGBA(image.Rect(0, 0, s, s))
+		draw.CatmullRom.Scale(dst, dst.Bounds(), src, src.Bounds(), draw.Over, nil)
+		var b bytes.Buffer
+		if err := png.Encode(&b, dst); err != nil {
+			return err
+		}
+		imgs = append(imgs, b.Bytes())
+	}
+	dir := "packaging/windows"
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	out := new(bytes.Buffer)
+	le := func(v any) { _ = binary.Write(out, binary.LittleEndian, v) }
+	le([3]uint16{0, 1, uint16(len(imgs))})
+	offset := 6 + 16*len(imgs)
+	for i, b := range imgs {
+		d := uint8(sizes[i])
+		if sizes[i] >= 256 {
+			d = 0
+		}
+		le([4]uint8{d, d, 0, 0})
+		le([2]uint16{1, 32})
+		le(uint32(len(b)))
+		le(uint32(offset))
+		offset += len(b)
+	}
+	for _, b := range imgs {
+		out.Write(b)
+	}
+	return os.WriteFile(dir+"/Iridium.ico", out.Bytes(), 0o644)
 }
 
 // roundCorners keeps of img only what is inside r with its corners rounded by radius, the edge

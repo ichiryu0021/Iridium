@@ -29,7 +29,7 @@ func hr(result uintptr) error {
 	return nil
 }
 
-// shortcut saves the minimized console shortcut in the current user's Programs folder.
+// shortcut saves a shortcut that opens Iridium normally, with its own icon and description.
 func shortcut(file, dst string) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
@@ -51,7 +51,7 @@ func shortcut(file, dst string) error {
 	for _, v := range []struct {
 		fn uintptr
 		s  string
-	}{{(*l).setPath, dst}, {(*l).setDir, filepath.Dir(dst)}, {(*l).setIcon, dst}} {
+	}{{(*l).setPath, dst}, {(*l).setDir, filepath.Dir(dst)}, {(*l).setIcon, dst}, {(*l).setDescription, "Iridium"}} {
 		p, err := windows.UTF16PtrFromString(v.s)
 		if err != nil {
 			return err
@@ -61,7 +61,7 @@ func shortcut(file, dst string) error {
 			return err
 		}
 	}
-	r, _, _ = syscall.SyscallN((*l).setShow, self, windows.SW_SHOWMINNOACTIVE)
+	r, _, _ = syscall.SyscallN((*l).setShow, self, windows.SW_SHOWNORMAL)
 	if err := hr(r); err != nil {
 		return err
 	}

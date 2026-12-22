@@ -5,6 +5,8 @@ package config
 import (
 	"os"
 	"path/filepath"
+
+	"github.com/kumoSleeping/iridium/internal/apppath"
 )
 
 // configHome is %APPDATA%\Iridium (roaming), stateHome %LOCALAPPDATA%\Iridium\state (this
@@ -23,8 +25,8 @@ func stateHome() string {
 	if d := os.Getenv("XDG_STATE_HOME"); d != "" {
 		return filepath.Join(d, "iridium")
 	}
-	if d := os.Getenv("LOCALAPPDATA"); d != "" {
-		return filepath.Join(d, "Iridium", "state")
+	if root, err := apppath.Root(); err == nil {
+		return filepath.Join(root, "state")
 	}
 	return filepath.Join(xdg("", ".local/state"), "iridium")
 }

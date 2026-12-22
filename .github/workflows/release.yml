@@ -162,8 +162,43 @@ jobs:
           path: dist
           retention-days: 1
 
+  # Windows setup executables: Inno Setup is a build-only dependency. The built Iridium binary is
+  # the same one shipped in the archives; the wizard adds a chosen install path, shortcuts,
+  # Apps & Features registration and an uninstaller around it.
+  installer:
+    needs: [version, build]
+    if: needs.version.outputs.version != ''
+    strategy:
+      matrix:
+        arch: [amd64, arm64]
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-windows-${{ matrix.arch }}
+          path: dist
+      - name: Install Inno Setup
+        shell: powershell
+        run: choco install innosetup -y --no-progress
+      - name: Build Windows setup
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\windows-installer.ps1 `
+            -Exe "dist\iridium-app-windows-${{ matrix.arch }}.exe" `
+            -Version "${{ needs.version.outputs.version }}" `
+            -Arch "${{ matrix.arch }}" `
+            -OutputDir "dist"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-windows-installer-${{ matrix.arch }}
+          path: dist/Iridium-Setup-*.exe
+          retention-days: 1
+
   publish:
-    needs: [version, check, build]
+    needs: [version, check, build, installer]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -188,7 +223,7 @@ jobs:
           # releases/latest, so neither an Iridium with Beta 更新 off nor the install scripts take it.
           pre="--latest"
           case "$VERSION" in b.*) pre="--prerelease --latest=false --target $GITHUB_SHA" ;; esac
-          gh release create "$VERSION" dist/*.tar.gz dist/iridium-app-* dist/install.sh dist/install.ps1 dist/SHA256SUMS dist/*.patch \
+          gh release create "$VERSION" dist/*.tar.gz dist/iridium-app-* dist/Iridium-Setup-*.exe dist/install.sh dist/install.ps1 dist/SHA256SUMS dist/*.patch \
             --title "$VERSION" --notes-file dist/notes.md $pre
       - name: prune betas
         if: github.ref_type == 'branch'

@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -121,6 +122,8 @@ func uninstallCmd(args []string) int {
 	fs := flag.NewFlagSet("uninstall", flag.ExitOnError)
 	app := fs.Bool("app", false, "remove the Windows desktop app for this user")
 	purge := fs.Bool("purge", false, "also remove the app's data and settings")
+	allUsers := fs.Bool("all-users", false, "with --app: the installation is machine-wide and its Iridium data is removed for all profiles when purging")
+	fromSetup := fs.Bool("from-setup", false, "internal: the Windows setup is performing the uninstall cleanup")
 	quiet := fs.Bool("quiet", false, "suppress uninstall output")
 	unit := fs.String("unit", "iridium", "the service's name")
 	fs.Parse(args)
@@ -129,18 +132,32 @@ func uninstallCmd(args []string) int {
 			fs.Usage()
 			return 2
 		}
-		if err := install.UninstallApp(*purge); err != nil {
+		managed := false
+		if exe, err := os.Executable(); err == nil {
+			managed = install.IsManagedDir(filepath.Dir(exe))
+		}
+		var err error
+		if *fromSetup {
+			err = install.CleanupManagedInstall(*purge, *allUsers)
+		} else {
+			err = install.UninstallAppAs(*purge, *allUsers)
+		}
+		if err != nil {
 			if !*quiet {
 				fmt.Fprintln(os.Stderr, err)
 			}
 			return 1
 		}
 		if !*quiet {
-			fmt.Println("Iridium uninstalled")
+			if managed {
+				fmt.Println("Iridium uninstaller started")
+			} else {
+				fmt.Println("Iridium uninstalled")
+			}
 		}
 		return 0
 	}
-	if *purge || *quiet {
+	if *purge || *quiet || *allUsers || *fromSetup {
 		fs.Usage()
 		return 2
 	}

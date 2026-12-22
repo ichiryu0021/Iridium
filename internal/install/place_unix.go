@@ -32,5 +32,24 @@ func link(dst, bin string) error {
 }
 
 // PlaceApp and UninstallApp are Windows desktop operations.
-func PlaceApp(launch bool) error    { return os.ErrInvalid }
-func UninstallApp(purge bool) error { return os.ErrInvalid }
+func PlaceApp(launch bool) error                { return os.ErrInvalid }
+func UninstallApp(purge bool) error             { return os.ErrInvalid }
+func UninstallAppAs(purge, allUsers bool) error { return os.ErrInvalid }
+func CleanupManagedInstall(bool, bool) error    { return os.ErrInvalid }
+func CompleteManagedSetup(string, bool) error   { return os.ErrInvalid }
+func IsManagedDir(string) bool                  { return false }
+func ManagedAllUsers(string) bool               { return false }
+
+// ProgramDir and ProgramPath keep the existing Unix default.
+func ProgramDir() string {
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, ".local", "opt", "iridium")
+}
+
+func ProgramPath() string {
+	p := filepath.Join(ProgramDir(), exeName)
+	if fi, err := os.Stat(p); err == nil && fi.Mode().IsRegular() {
+		return p
+	}
+	return ""
+}

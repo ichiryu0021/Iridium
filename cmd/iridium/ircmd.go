@@ -14,9 +14,9 @@ import (
 	"syscall"
 	"time"
 
+	cucli "github.com/kumoSleeping/iridium/icu/cli"
 	"github.com/kumoSleeping/iridium/internal/agents"
 	"github.com/kumoSleeping/iridium/internal/config"
-	cucli "github.com/kumoSleeping/iridium/icu/cli"
 	"github.com/kumoSleeping/iridium/internal/desktop"
 	"github.com/kumoSleeping/iridium/internal/install"
 	"github.com/kumoSleeping/iridium/internal/irhelp"
@@ -287,8 +287,12 @@ func ensureRuntime(cfg string) error {
 	home, _ := os.UserHomeDir()
 	prefix := filepath.Join(home, ".local", "opt", "iridium")
 	bin := filepath.Join(home, ".local", "bin")
-	if d := os.Getenv("LOCALAPPDATA"); d != "" && filepath.Separator == '\\' {
-		prefix, bin = filepath.Join(d, "Iridium"), filepath.Join(d, "Iridium")
+	if runtime.GOOS == "windows" {
+		prefix = install.ProgramDir()
+		if exe := install.ProgramPath(); exe != "" {
+			prefix = filepath.Dir(exe)
+		}
+		bin = prefix
 	}
 	return startRuntime(cfg, "iridium", prefix, bin)
 }

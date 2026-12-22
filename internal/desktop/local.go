@@ -230,15 +230,12 @@ func (l *localState) takeOver(ctx context.Context, address string, logf func(str
 // defaultServiceExe is the service's binary where ir start puts it (cmd/iridium placeFlags), if it
 // is there; "" not. Tests change it.
 var defaultServiceExe = func() string {
+	if runtime.GOOS == "windows" {
+		return install.ProgramPath()
+	}
 	name := "iridium"
 	home, _ := os.UserHomeDir()
 	prefix := filepath.Join(home, ".local", "opt", "iridium")
-	if runtime.GOOS == "windows" {
-		name = "iridium.exe"
-		if d := os.Getenv("LOCALAPPDATA"); d != "" {
-			prefix = filepath.Join(d, "Iridium")
-		}
-	}
 	p := filepath.Join(prefix, name)
 	if fi, err := os.Stat(p); err != nil || fi.IsDir() {
 		return ""

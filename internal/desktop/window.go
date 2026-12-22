@@ -100,6 +100,9 @@ func spawnDarwinRelaunchHelper(pid int, target, mode string, killAt, maxTicks in
 // instead we spawn a detached helper that waits for our PID to exit (force-killing past 4s if
 // wedged) and then opens the bundle without -n.
 func (u *ui) restartApp() {
+	u.mu.Lock()
+	u.relaunching = true
+	u.mu.Unlock()
 	if runtime.GOOS == "darwin" {
 		if exe, err := ownExe(); err == nil && exe != "" {
 			target, mode := exe, "bin"

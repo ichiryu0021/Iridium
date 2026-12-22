@@ -158,7 +158,13 @@ finish() {
 		cat "$rows/iridium-${p%/*}-${p#*/}" >>"$out/notes.md" || { echo "release: no build for $p" >&2; exit 1; }
 	done
 	rm -rf "$rows" "$out/schema"
-	(cd "$out" && set -- iridium-*.patch && { [ -e "$1" ] || set --; } && sha256sum iridium-*.tar.gz iridium-app-* "$@" >SHA256SUMS)
+	(cd "$out" &&
+		set -- iridium-*.patch
+		[ -e "$1" ] || set --
+		for f in iridium-*.tar.gz iridium-app-* Iridium-Setup-*.exe; do
+			[ -e "$f" ] && set -- "$@" "$f"
+		done
+		sha256sum "$@" >SHA256SUMS)
 	# The install script as this release's own assets (internal/joinscript): installing this release
 	# from GitHub; an Iridium serves the same script with its own version.
 	tag=$version
@@ -173,7 +179,9 @@ finish() {
 	esac
 	{
 		echo
-		echo '桌面应用：macOS 下载 iridium-app-darwin-arm64.zip，Windows 下载 iridium-app-windows-amd64.exe，Linux 下载 iridium-app-linux-amd64；打开后直接进入本机的 Iridium。'
+		echo "Windows：下载 \`Iridium-Setup-${version}-amd64.exe\`（ARM64 用 \`-arm64\`），可改安装目录并创建桌面和开始菜单快捷方式；在 Windows 设置 › 应用里卸载。"
+		echo
+		echo '桌面应用：macOS 下载 iridium-app-darwin-arm64.zip，Linux 下载 iridium-app-linux-amd64；Windows 也可直接下载 iridium-app-windows-amd64.exe。'
 		echo
 		echo '安装（macOS、Linux）：`curl -fsSL https://github.com/kumoSleeping/Iridium/releases/latest/download/install.sh | sh`，之后 `ir start` 本机运行；Windows：`irm https://github.com/kumoSleeping/Iridium/releases/latest/download/install.ps1 | iex`。'
 		echo

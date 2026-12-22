@@ -4,8 +4,8 @@
 #   & ([scriptblock]::Create((irm <this script>))) start                      then: this computer's Iridium, run at login
 #   & ([scriptblock]::Create((irm <this script>))) computer <address> <code>   then: a computer of that one (the line its page gives)
 # Iridium {{RELEASE}}, from {{BASE}}, checked against that release's SHA256SUMS. In
-# %LOCALAPPDATA%\Iridium (iridium.exe, ir.cmd; that folder on the user's Path), with Iridium in the
-# Start menu. ASCII only (irm may read it in any code page).
+# %LOCALAPPDATA%\Programs\Iridium (iridium.exe, ir.cmd; that folder on the user's Path), with
+# Iridium in the Start menu and on the desktop. ASCII only (irm may read it in any code page).
 & {
     $ErrorActionPreference = 'Stop'
     $ProgressPreference = 'SilentlyContinue'
@@ -15,8 +15,12 @@
     $origin = '{{ORIGIN}}'
     $argv = @($args)
     $a = if (@($env:PROCESSOR_ARCHITEW6432, $env:PROCESSOR_ARCHITECTURE) -contains 'ARM64') { 'arm64' } else { 'amd64' }
-    $prefix = Join-Path $env:LOCALAPPDATA 'Iridium'
+    $prefix = Join-Path $env:LOCALAPPDATA 'Programs\Iridium'
     $exe = Join-Path $prefix 'iridium.exe'
+    if (Test-Path (Join-Path $prefix '.iridium-setup')) {
+        if ($argv.Count) { & $exe ir @argv; return }
+        throw "Iridium is already installed by Windows Setup at $prefix. Update it in the app or download a newer Setup."
+    }
     $tmp = Join-Path ([IO.Path]::GetTempPath()) ('iridium-' + [Guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Force -Path $tmp, $prefix | Out-Null
     try {

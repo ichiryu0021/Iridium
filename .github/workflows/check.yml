@@ -99,3 +99,18 @@ jobs:
             ~/.cache/go-build
             ~/go/pkg/mod
           key: go-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum') }}
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Windows file locks, paths and update helper
+        run: |
+          go test ./internal/apppath ./internal/install
+          go test ./internal/update -run TestReplaceInstalledBinaryOnlyAllUsersSetup
+          go test ./cmd/iridium ./internal/desktop -run '^$'

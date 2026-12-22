@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -28,11 +29,18 @@ func DefaultSessionDir(baseDir, session string) (string, error) {
 		if env := os.Getenv("IR_CU_DIR"); env != "" {
 			baseDir = env
 		} else {
-			cacheDir, err := os.UserCacheDir()
-			if err != nil {
-				cacheDir = os.TempDir()
+			if runtime.GOOS == "windows" {
+				if local := os.Getenv("LOCALAPPDATA"); local != "" {
+					baseDir = filepath.Join(local, "Iridium", "cache", "computer-use")
+				}
 			}
-			baseDir = filepath.Join(cacheDir, "ir-cu")
+			if baseDir == "" {
+				cacheDir, err := os.UserCacheDir()
+				if err != nil {
+					cacheDir = os.TempDir()
+				}
+				baseDir = filepath.Join(cacheDir, "ir-cu")
+			}
 		}
 	}
 	dir := filepath.Join(baseDir, session)
