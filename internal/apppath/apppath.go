@@ -12,7 +12,7 @@ import (
 	"runtime"
 )
 
-var ErrNotWindows = errors.New("Windows application paths are only defined on Windows")
+var ErrNotWindows = errors.New("Windows application paths are only defined on Windows") // internal: Root is only asked for on Windows
 
 // tempDir is a test seam for the legacy per-user TEMP location.
 var tempDir = os.TempDir
