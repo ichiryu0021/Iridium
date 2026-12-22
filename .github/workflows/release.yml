@@ -168,6 +168,7 @@ jobs:
   installer:
     needs: [version, build]
     if: needs.version.outputs.version != ''
+    continue-on-error: true
     strategy:
       matrix:
         arch: [amd64, arm64]
@@ -181,7 +182,7 @@ jobs:
           path: dist
       - name: Install Inno Setup
         shell: powershell
-        run: choco install innosetup -y --no-progress
+        run: choco install innosetup --version=6.7.3 -y --no-progress
       - name: Build Windows setup
         shell: powershell
         run: |
@@ -199,6 +200,7 @@ jobs:
 
   publish:
     needs: [version, check, build, installer]
+    if: ${{ !cancelled() && needs.version.result == 'success' && needs.check.result == 'success' && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -219,11 +221,12 @@ jobs:
         run: |
           scripts/release.sh "$VERSION" dist finish
           shopt -s nullglob # no patch at all: none listed
+          assets=(dist/*.tar.gz dist/iridium-app-* dist/Iridium-Setup-*.exe dist/install.sh dist/install.ps1 dist/SHA256SUMS dist/*.patch)
           # A beta is a prerelease, its tag made at its commit as it is published: never
           # releases/latest, so neither an Iridium with Beta 更新 off nor the install scripts take it.
           pre="--latest"
           case "$VERSION" in b.*) pre="--prerelease --latest=false --target $GITHUB_SHA" ;; esac
-          gh release create "$VERSION" dist/*.tar.gz dist/iridium-app-* dist/Iridium-Setup-*.exe dist/install.sh dist/install.ps1 dist/SHA256SUMS dist/*.patch \
+          gh release create "$VERSION" "${assets[@]}" \
             --title "$VERSION" --notes-file dist/notes.md $pre
       - name: prune betas
         if: github.ref_type == 'branch'

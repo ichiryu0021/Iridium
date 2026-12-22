@@ -41,7 +41,7 @@ var procShellExecuteExW = windows.NewLazySystemDLL("shell32.dll").NewProc("Shell
 // replaceElevated starts the downloaded new Iridium binary with UAC (runas) and lets that helper
 // copy itself over exe. The old server keeps running its mapped image until its normal restart
 // callback hands the sockets to the new binary, so no agent holder is touched here.
-func replaceElevated(ctx context.Context, exe, bin string) error {
+func replaceElevated(ctx context.Context, exe, bin, version string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -62,7 +62,7 @@ func replaceElevated(ctx context.Context, exe, bin string) error {
 	if err != nil {
 		return err
 	}
-	params, err := windows.UTF16PtrFromString(`replace-install --target "` + exe + `"`)
+	params, err := windows.UTF16PtrFromString(`replace-install --target "` + exe + `" --version "` + version + `"`)
 	if err != nil {
 		return err
 	}

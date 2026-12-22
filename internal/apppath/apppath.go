@@ -60,22 +60,6 @@ func ShadowBase() (string, error) {
 	return filepath.Join(os.TempDir(), "ir-shadow"), nil
 }
 
-// ComputerUseBase is the root of the session caches of the Computer Use module.
-func ComputerUseBase() (string, error) {
-	if runtime.GOOS == "windows" {
-		cache, err := Cache()
-		if err != nil {
-			return "", err
-		}
-		return filepath.Join(cache, "computer-use"), nil
-	}
-	dir, err := os.UserCacheDir()
-	if err != nil {
-		dir = os.TempDir()
-	}
-	return filepath.Join(dir, "ir-cu"), nil
-}
-
 // AdoptLegacy moves caches written by earlier Windows builds to their canonical places. It is
 // best effort: a cache in use is recreated at the new location on the next start instead.
 func AdoptLegacy() {

@@ -45,7 +45,6 @@ OutputBaseFilename=Iridium-Setup-{#AppVersion}-{#AppArch}
 SetupIconFile=Iridium.ico
 UninstallDisplayIcon={app}\iridium.exe
 UninstallDisplayName=Iridium
-LicenseFile=..\..\LICENSE
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
@@ -66,7 +65,7 @@ Name: "chinesetraditional"; MessagesFile: "languages\ChineseTraditional.isl"
 [CustomMessages]
 english.StartMenuIcon=Create a &Start Menu shortcut
 chinesesimplified.StartMenuIcon=创建开始菜单快捷方式(&S)
-chinesetraditional.StartMenuIcon=建立開始功能表捷徑(&S)
+chinesetraditional.StartMenuIcon=建立開始功能表圖示(&S)
 english.UninstallIcon=Uninstall Iridium
 chinesesimplified.UninstallIcon=卸载 Iridium
 chinesetraditional.UninstallIcon=解除安裝 Iridium
@@ -76,30 +75,33 @@ chinesetraditional.UninstallPromptAll=是否同時刪除所有使用者的 Iridi
 english.UninstallPromptUser=Remove this user's Iridium settings, databases, credentials and caches?
 chinesesimplified.UninstallPromptUser=是否同时删除此用户的 Iridium 设置、数据库、凭据和缓存？
 chinesetraditional.UninstallPromptUser=是否同時刪除此使用者的 Iridium 設定、資料庫、認證資料與快取？
-english.UninstallYes=Yes  - remove Iridium data and caches
-chinesesimplified.UninstallYes=是  - 删除 Iridium 数据与缓存
-chinesetraditional.UninstallYes=是  - 刪除 Iridium 資料與快取
-english.UninstallNo=No   - keep user data for a future reinstall
-chinesesimplified.UninstallNo=否  - 保留用户数据，便于以后重新安装
-chinesetraditional.UninstallNo=否  - 保留使用者資料，以便日後重新安裝
+english.UninstallYes=Yes - remove Iridium data and caches
+chinesesimplified.UninstallYes=是 - 删除 Iridium 数据与缓存
+chinesetraditional.UninstallYes=是 - 刪除 Iridium 資料與快取
+english.UninstallNo=No - keep user data for a future reinstall
+chinesesimplified.UninstallNo=否 - 保留用户数据，便于以后重新安装
+chinesetraditional.UninstallNo=否 - 保留使用者資料，以便日後重新安裝
 english.UninstallCancel=Cancel - do not uninstall
 chinesesimplified.UninstallCancel=取消 - 不卸载
 chinesetraditional.UninstallCancel=取消 - 不要解除安裝
-english.UninstallAgentNote=Agent transcripts (Claude Code, Codex, pi, DSH, agy, OpenCode) are never removed.
-chinesesimplified.UninstallAgentNote=不会删除 Claude Code、Codex、pi、DSH、agy、OpenCode 自己的对话记录。
-chinesetraditional.UninstallAgentNote=不會刪除 Claude Code、Codex、pi、DSH、agy、OpenCode 自己的對話記錄。
+english.UninstallAgentNote=Agent transcripts (such as Claude Code and Codex) are never removed.
+chinesesimplified.UninstallAgentNote=不会删除各 Agent（如 Claude Code、Codex）自己的对话记录。
+chinesetraditional.UninstallAgentNote=不會刪除各 Agent（如 Claude Code、Codex）自己的對話記錄。
 english.InstallScopeLabel=Install &scope:
 chinesesimplified.InstallScopeLabel=安装范围(&S)：
 chinesetraditional.InstallScopeLabel=安裝範圍(&S)：
 english.InstallScopeUser=Only for &me (current user, no admin rights)
 chinesesimplified.InstallScopeUser=仅为我安装（当前用户，无需管理员权限）(&M)
-chinesetraditional.InstallScopeUser=僅為我安裝（目前使用者，無需管理員權限）(&M)
+chinesetraditional.InstallScopeUser=僅為我安裝（目前使用者，無需系統管理員權限）(&M)
 english.InstallScopeAll=For &all users (requires admin rights)
 chinesesimplified.InstallScopeAll=为所有用户安装（需要管理员权限）(&A)
 chinesetraditional.InstallScopeAll=為所有使用者安裝（需要系統管理員權限）(&A)
 english.AdminRequired=Installing for all users needs administrator approval. Try again or choose "Only for me".
 chinesesimplified.AdminRequired=为所有用户安装需要管理员批准。请重试，或选择“仅为我安装”。
 chinesetraditional.AdminRequired=為所有使用者安裝需要系統管理員核准。請重試，或選擇「僅為我安裝」。
+english.RegisterIrCommand=Registering the ir command...
+chinesesimplified.RegisterIrCommand=正在注册 ir 命令...
+chinesetraditional.RegisterIrCommand=正在註冊 ir 命令...
 english.CleanupStartFailed=Iridium could not start its uninstall cleanup. Setup will continue removing program files.
 chinesesimplified.CleanupStartFailed=Iridium 未能启动卸载清理。安装程序将继续移除程序文件。
 chinesetraditional.CleanupStartFailed=Iridium 未能啟動解除安裝清理。安裝程式將繼續移除程式檔案。
@@ -116,6 +118,15 @@ Source: "{#AppExe}"; DestDir: "{app}"; DestName: "iridium.exe"; Flags: ignorever
 Source: "iridium.managed-user"; DestDir: "{app}"; DestName: ".iridium-setup"; Flags: ignoreversion; Check: not IsAdminInstallMode
 Source: "iridium.managed-all"; DestDir: "{app}"; DestName: ".iridium-setup"; Flags: ignoreversion; Check: IsAdminInstallMode
 
+[InstallDelete]
+; Earlier built-in installs put a single shortcut at the Programs root. Keep Inno's Start menu
+; folder and the optional desktop shortcut managed solely by this wizard.
+Type: files; Name: "{userprograms}\Iridium.lnk"
+
+[Registry]
+; Drop the old built-in installer's Add/Remove Programs entry. Inno owns the new one.
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Uninstall\Iridium"; ValueType: none; Flags: deletekey
+
 [Icons]
 Name: "{autoprograms}\Iridium\Iridium"; Filename: "{app}\iridium.exe"; WorkingDir: "{app}"; IconFilename: "{app}\iridium.exe"; Comment: "Iridium"; Tasks: startmenuicon
 Name: "{autoprograms}\Iridium\{cm:UninstallIcon}"; Filename: "{uninstallexe}"; IconFilename: "{app}\iridium.exe"; Comment: "{cm:UninstallIcon}"; Tasks: startmenuicon
@@ -124,7 +135,7 @@ Name: "{autodesktop}\Iridium"; Filename: "{app}\iridium.exe"; WorkingDir: "{app}
 [Run]
 ; The program creates ir.cmd and adds its chosen program directory to PATH. A machine-wide
 ; install edits the system PATH; a per-user install edits the current user's PATH.
-Filename: "{app}\iridium.exe"; Parameters: "install --place --prefix ""{app}"" --bin ""{app}"""; StatusMsg: "Registering the ir command..."; Flags: runhidden waituntilterminated
+Filename: "{app}\iridium.exe"; Parameters: "install --place --prefix ""{app}"" --bin ""{app}"""; StatusMsg: "{cm:RegisterIrCommand}"; Flags: runhidden waituntilterminated
 Filename: "{app}\iridium.exe"; Description: "{cm:LaunchProgram,Iridium}"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
@@ -143,6 +154,7 @@ var
   PurgeUserData: Boolean;
   AllUsersInstalled: Boolean;
   ContinueAllUsers: Boolean;
+  HandingOff: Boolean;
   ScopeLabel: TNewStaticText;
   ScopeUser: TNewRadioButton;
   ScopeAll: TNewRadioButton;
@@ -196,6 +208,7 @@ begin
   ScopeUser.Width := Base.Width - ScopeUser.Left - ScaleX(24);
   ScopeUser.Caption := CustomMessage('InstallScopeUser');
   ScopeUser.OnClick := @ScopeUserClick;
+  ScopeLabel.FocusControl := ScopeUser;
 
   ScopeAll := TNewRadioButton.Create(WizardForm);
   ScopeAll.Parent := Base;
@@ -218,7 +231,13 @@ end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
-  Result := ContinueAllUsers and (PageID < wpSelectDir);
+  Result := ContinueAllUsers and (PageID <= wpSelectDir);
+end;
+
+procedure CancelButtonClick(CurPageID: Integer; var Cancel, Confirm: Boolean);
+begin
+  if HandingOff then
+    Confirm := False;
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
@@ -234,6 +253,7 @@ begin
     if ShellExec('runas', ExpandConstant('{srcexe}'), Params,
       ExtractFileDir(ExpandConstant('{srcexe}')), SW_SHOW, ewNoWait, Code) then
     begin
+      HandingOff := True;
       WizardForm.Close;
       Result := False;
     end
@@ -284,7 +304,7 @@ begin
     CustomMessage('UninstallCancel') + #13#10#13#10 +
     CustomMessage('UninstallAgentNote');
 
-  case MsgBox(Prompt, mbConfirmation, MB_YESNOCANCEL) of
+  case MsgBox(Prompt, mbConfirmation, MB_YESNOCANCEL or MB_DEFBUTTON2) of
     mrYes: PurgeUserData := True;
     mrNo: PurgeUserData := False;
     mrCancel: Result := False;
@@ -320,16 +340,21 @@ end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 var
-  OldExe, OldDir: String;
-  Code: Integer;
+  OldExe, OldBak, OldDir: String;
 begin
   if CurStep <> ssInstall then
     Exit;
 
-  // Earlier builds kept iridium.exe in the data directory. Their uninstaller removes that
-  // legacy binary and task registration while leaving user data for the new installation.
+  // Earlier builds kept iridium.exe in the data directory. Rename only: never call the old
+  // uninstaller here, because it terminates holders and would cut running Agent turns short.
+  // A running old image stays mapped under the backup name; the install helper moves the logon
+  // task to the new binary and removes the old uninstall entry.
   OldDir := ExpandConstant('{localappdata}\Iridium');
   OldExe := OldDir + '\iridium.exe';
+  OldBak := OldExe + '.old';
   if FileExists(OldExe) then
-    Exec(OldExe, 'uninstall --app --quiet', OldDir, SW_HIDE, ewWaitUntilTerminated, Code);
+  begin
+    DeleteFile(OldBak);
+    RenameFile(OldExe, OldBak);
+  end;
 end;

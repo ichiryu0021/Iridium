@@ -49,7 +49,7 @@
 curl -fsSL https://github.com/kumoSleeping/Iridium/releases/latest/download/install.sh | sh
 ```
 
-**Windows (PowerShell)**
+**Windows**
 
 推荐下载发布页的 `Iridium-Setup-<版本>-amd64.exe`（ARM64 用 `-arm64`）：安装向导支持 English、简体中文、繁體中文，可以改安装目录，创建桌面和开始菜单快捷方式，并在 Windows「设置 › 应用」里提供卸载入口。
 

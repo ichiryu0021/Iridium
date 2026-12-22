@@ -617,8 +617,11 @@ func (u *Updater) install(ctx context.Context, m Manifest, before func(exe strin
 		return u.State(), err
 	}
 	if managedAllUsers(exe) {
+		if err := keepPrev(exe); err != nil {
+			return fail(fmt.Errorf("keeping the binary before: %w", err))
+		}
 		u.set(func(s *api.UpdateState) { s.Phase, s.Error = "restarting", "" })
-		if err := replaceElevated(ctx, exe, bin); err != nil {
+		if err := replaceElevated(ctx, exe, bin, m.Version); err != nil {
 			return fail(err)
 		}
 		u.mu.Lock()
@@ -653,6 +656,9 @@ func (u *Updater) install(ctx context.Context, m Manifest, before func(exe strin
 	}
 	if appErr != nil {
 		u.o.Logf("update: the app's files: %v", appErr)
+	}
+	if err := writeInstalledVersion(exe, m.Version); err != nil {
+		u.o.Logf("update: refreshing the installed version: %v", err)
 	}
 	u.mu.Lock()
 	u.staged, u.stagedV = "", ""

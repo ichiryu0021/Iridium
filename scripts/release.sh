@@ -179,7 +179,11 @@ finish() {
 	esac
 	{
 		echo
-		echo "Windows：下载 \`Iridium-Setup-${version}-amd64.exe\`（ARM64 用 \`-arm64\`），可改安装目录并创建桌面和开始菜单快捷方式；在 Windows 设置 › 应用里卸载。"
+		if compgen -G "$out/Iridium-Setup-*.exe" >/dev/null; then
+			echo "Windows：下载 \`Iridium-Setup-${version}-amd64.exe\`（ARM64 用 \`-arm64\`），可改安装目录并创建桌面和开始菜单快捷方式；在 Windows 设置 › 应用里卸载。"
+		else
+			echo 'Windows：这一版没有生成安装包；请使用 `iridium-app-windows-amd64.exe` 或 `install.ps1`。'
+		fi
 		echo
 		echo '桌面应用：macOS 下载 iridium-app-darwin-arm64.zip，Linux 下载 iridium-app-linux-amd64；Windows 也可直接下载 iridium-app-windows-amd64.exe。'
 		echo

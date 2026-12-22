@@ -187,12 +187,10 @@ func uninstallManaged(prefix string, purge, allUsers bool) error {
 	if err := removeLegacyRegistration(prefix); err != nil {
 		return err
 	}
-	// Remove per-user links left by the built-in installer. Inno removes its own Start menu and
-	// desktop entries on completion; doing this early avoids leaving a link after a purge.
-	for _, link := range []func() (string, error){startMenuLink, desktopLink} {
-		if p, err := link(); err == nil {
-			_ = os.Remove(p)
-		}
+	// Remove the top-level Start menu link left by the built-in installer. Inno removes its own
+	// Start menu folder and optional desktop entry on completion.
+	if p, err := startMenuLink(); err == nil {
+		_ = os.Remove(p)
 	}
 	if purge {
 		return purgeUserData(allUsers)
@@ -311,8 +309,7 @@ func uninstallApp(prefix, link, unit string, purge bool) error {
 	if err := registry.DeleteKey(registry.CURRENT_USER, uninstallKey); err != nil && !errors.Is(err, registry.ErrNotExist) {
 		return err
 	}
-	desk, _ := desktopLink()
-	for _, p := range []string{link, desk, filepath.Join(prefix, "ir.cmd")} {
+	for _, p := range []string{link, filepath.Join(prefix, "ir.cmd")} {
 		if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
 			return err
 		}

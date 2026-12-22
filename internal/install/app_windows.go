@@ -111,14 +111,6 @@ func startMenuLink() (string, error) {
 	return filepath.Join(dir, "Iridium.lnk"), nil
 }
 
-func desktopLink() (string, error) {
-	dir, err := windows.KnownFolderPath(windows.FOLDERID_Desktop, 0)
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(dir, "Iridium.lnk"), nil
-}
-
 // PlaceApp is shared by the downloaded desktop program and install --place.
 func PlaceApp(launch bool) error {
 	self, err := os.Executable()
@@ -141,12 +133,8 @@ func PlaceApp(launch bool) error {
 	if err != nil {
 		return err
 	}
-	desk, err := desktopLink()
-	if err != nil {
-		return err
-	}
 	installed := strings.EqualFold(filepath.Clean(self), filepath.Join(prefix, exeName))
-	if launch && installed && appCurrent(prefix, lnk, desk) {
+	if launch && installed && appCurrent(prefix, lnk) {
 		return nil
 	}
 	dst, err := Place(self, prefix, prefix)
@@ -156,7 +144,7 @@ func PlaceApp(launch bool) error {
 	if err := moveTask("iridium", dst); err != nil {
 		return err
 	}
-	if err := registerApp(dst, lnk, desk); err != nil {
+	if err := registerApp(dst, lnk); err != nil {
 		return err
 	}
 	if launch && !installed {
@@ -171,7 +159,7 @@ func PlaceApp(launch bool) error {
 }
 
 // appCurrent avoids repeating shell registration and starting schtasks on normal launches.
-func appCurrent(prefix string, links ...string) bool {
+func appCurrent(prefix, lnk string) bool {
 	k, err := registry.OpenKey(registry.CURRENT_USER, uninstallKey, registry.QUERY_VALUE)
 	if err != nil {
 		return false
@@ -181,7 +169,7 @@ func appCurrent(prefix string, links ...string) bool {
 	if err != nil || v != version.Version {
 		return false
 	}
-	for _, file := range append(links, filepath.Join(prefix, "ir.cmd")) {
+	for _, file := range []string{lnk, filepath.Join(prefix, "ir.cmd")} {
 		if st, err := os.Stat(file); err != nil || !st.Mode().IsRegular() {
 			return false
 		}
@@ -190,11 +178,9 @@ func appCurrent(prefix string, links ...string) bool {
 }
 
 // registerApp refreshes the built-in installer's shortcuts and Installed apps entry.
-func registerApp(dst string, links ...string) error {
-	for _, lnk := range links {
-		if err := shortcut(lnk, dst); err != nil {
-			return err
-		}
+func registerApp(dst, lnk string) error {
+	if err := shortcut(lnk, dst); err != nil {
+		return err
 	}
 	k, _, err := registry.CreateKey(registry.CURRENT_USER, uninstallKey, registry.SET_VALUE)
 	if err != nil {
@@ -242,6 +228,17 @@ func CompleteManagedSetup(prefix string, allUsers bool) error {
 	dst := filepath.Join(prefix, exeName)
 	if !isManaged(prefix) || !strings.EqualFold(filepath.Clean(self), dst) {
 		return fmt.Errorf("not the managed Iridium installation at %s", prefix)
+	}
+	// Upgrade the path in an existing logon task without ending its processes. An old holder keeps
+	// running the old renamed image; the next runtime start uses the installed binary.
+	if err := moveTask("iridium", dst); err != nil {
+		return err
+	}
+	if legacy, err := legacyAppDir(); err == nil && !strings.EqualFold(filepath.Clean(legacy), prefix) {
+		// The old built-in installer put ir.cmd and PATH at the data root. Remove only those
+		// command-line entries; the renamed old binary may still back a running holder.
+		_ = os.Remove(filepath.Join(legacy, "ir.cmd"))
+		_ = envPath(false, legacy, false)
 	}
 	// The setup records the scope it actually used. This matters when setup itself was started
 	// elevated but the user chose a per-user install: Inno's IsAdminInstallMode can describe

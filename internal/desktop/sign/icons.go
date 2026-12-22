@@ -60,11 +60,11 @@ func icons() error {
 			return err
 		}
 	}
-	return installerIcon()
+	return writeInstallerIcon(sizes, imgs)
 }
 
 // installerIcon writes the ICO used by the Windows setup compiler. Windows accepts PNG-compressed
-// frames in an ICO, so the same images as the executable resource are reused directly.
+// frames in an ICO.
 func installerIcon() error {
 	f, err := os.Open("internal/desktop/assets/icon.png")
 	if err != nil {
@@ -86,6 +86,12 @@ func installerIcon() error {
 		}
 		imgs = append(imgs, b.Bytes())
 	}
+	return writeInstallerIcon(sizes, imgs)
+}
+
+// writeInstallerIcon builds the setup's ICO from already-scaled PNG frames, the same images the
+// executable's resource uses.
+func writeInstallerIcon(sizes []int, imgs [][]byte) error {
 	dir := "packaging/windows"
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err

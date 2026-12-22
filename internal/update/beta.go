@@ -426,6 +426,7 @@ func InstallNext(exe, current string) (string, error) {
 	if err, _ := put(n.Path, exe, n.Version); err != nil { // as Apply: the binary is in place either way
 		return "", err
 	}
+	_ = writeInstalledVersion(exe, n.Version)
 	return n.Version, nil
 }
 

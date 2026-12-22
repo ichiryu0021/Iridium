@@ -18,7 +18,7 @@ func TestReplaceInstalledBinaryOnlyAllUsersSetup(t *testing.T) {
 	if err := os.WriteFile(marker, []byte("scope=user\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := replaceInstalledBinary(target); err == nil {
+	if err := replaceInstalledBinary(target, ""); err == nil {
 		t.Fatal("a per-user installation was replaced by the elevated helper")
 	}
 	if body, _ := os.ReadFile(target); string(body) != "old" {
@@ -28,7 +28,7 @@ func TestReplaceInstalledBinaryOnlyAllUsersSetup(t *testing.T) {
 	if err := os.WriteFile(marker, []byte("scope=all\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := replaceInstalledBinary(target); err != nil {
+	if err := replaceInstalledBinary(target, ""); err != nil {
 		t.Fatal(err)
 	}
 	self, err := os.Executable()

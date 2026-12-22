@@ -27,7 +27,6 @@ func TestWindowsCachePaths(t *testing.T) {
 	}{
 		{"cache", Cache, filepath.Join(root, "cache")},
 		{"shadow", ShadowBase, filepath.Join(root, "cache", "ir-shadow")},
-		{"computer use", ComputerUseBase, filepath.Join(root, "cache", "computer-use")},
 	} {
 		if got, err := tc.got(); err != nil || got != tc.want {
 			t.Errorf("%s = %q, %v; want %q", tc.name, got, err, tc.want)

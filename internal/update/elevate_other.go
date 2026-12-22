@@ -7,6 +7,6 @@ import (
 	"errors"
 )
 
-func replaceElevated(context.Context, string, string) error {
+func replaceElevated(context.Context, string, string, string) error {
 	return errors.New("elevated replacement is only used on Windows")
 }

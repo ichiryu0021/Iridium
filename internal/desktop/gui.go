@@ -53,22 +53,20 @@ type ui struct {
 	todo        trayTodoState               // tray todo badge count and icon state (traytodo.go)
 	pageCookies func(address string) string // nil: defaultPageCookies (mygo.Cookies.List)
 
-	mu            sync.Mutex
-	waiting       *mainWin              // show this computer's Iridium here once it runs, if still open
-	main          *mainWin              // the window with a rail used last (mainwin.go); nil: none open
-	mains         []*mainWin            // every window with a rail
-	hub           *pane                 // standalone mixed Inbox & Favorites window (hub.go); nil: closed
-	wins          []*mygo.Window        // the windows (with a rail, the hub's), the one in front (win) among them
-	panes         []*pane               // the Iridiums' pages in them (pane.go)
-	shows         map[string]string     // each pane's (by name) Iridium, as its page says
-	names         map[*mygo.Page]string // each page's name (picker, ask, w1…): mygo's have none
-	lamps         map[string]railLamps  // what each Iridium's page last said for the rail (rail.go)
-	nameNote      map[string]string     // why this computer's name was last not taken at an Iridium (its 名字 row)
-	nwin          int
-	toldReady     bool // the Iridiums' pages told an update is ready (updateChanged)
-	quitting      bool // the app quits: its windows of their own are opened again at the next start
-	relaunching   bool // quit is an in-place update relaunch: the runtime is meant to keep running
-	sessionEnding bool // quit is Windows logoff/shutdown: do not race the OS for child processes
+	mu        sync.Mutex
+	waiting   *mainWin              // show this computer's Iridium here once it runs, if still open
+	main      *mainWin              // the window with a rail used last (mainwin.go); nil: none open
+	mains     []*mainWin            // every window with a rail
+	hub       *pane                 // standalone mixed Inbox & Favorites window (hub.go); nil: closed
+	wins      []*mygo.Window        // the windows (with a rail, the hub's), the one in front (win) among them
+	panes     []*pane               // the Iridiums' pages in them (pane.go)
+	shows     map[string]string     // each pane's (by name) Iridium, as its page says
+	names     map[*mygo.Page]string // each page's name (picker, ask, w1…): mygo's have none
+	lamps     map[string]railLamps  // what each Iridium's page last said for the rail (rail.go)
+	nameNote  map[string]string     // why this computer's name was last not taken at an Iridium (its 名字 row)
+	nwin      int
+	toldReady bool // the Iridiums' pages told an update is ready (updateChanged)
+	quitting  bool // the app quits: its windows of their own are opened again at the next start
 	// starting: startWindows at work. One more meanwhile (the Dock's icon pressed, the app opened
 	// again, as it starts) opens none: each saw no window yet and opened every kept one, all
 	// kept twice for the next start.
@@ -134,17 +132,14 @@ func gui(o Options) int {
 	mygo.App.OnSecondInstance(func([]string, string) { go u.show() })
 	// The last window closed: the app stays, in the tray (a listener keeps it from quitting).
 	mygo.App.OnWindowAllClosed(func() {})
-	mygo.App.OnBeforeQuit(func(e *mygo.QuitEvent) {
+	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) {
 		u.mu.Lock()
 		u.quitting = true
-		u.sessionEnding = e.SessionEnding
 		u.mu.Unlock()
 	})
 	mygo.App.OnQuitCanceled(func() {
 		u.mu.Lock()
 		u.quitting = false
-		u.relaunching = false
-		u.sessionEnding = false
 		u.mu.Unlock()
 	})
 	// MyGo does not remove tray icons itself on quit. Without NIM_DELETE the shell keeps a
@@ -171,8 +166,6 @@ func gui(o Options) int {
 		offNetwork()
 		u.mu.Lock()
 		u.quitting = true
-		relaunching := u.relaunching
-		sessionEnding := u.sessionEnding
 		u.mu.Unlock()
 		done := make(chan struct{})
 		go func() {
@@ -187,9 +180,6 @@ func gui(o Options) int {
 		case <-done:
 		case <-time.After(1500 * time.Millisecond):
 			logf("quit: cleanup timed out after 1.5s")
-		}
-		if runtime.GOOS == "windows" && !relaunching && !sessionEnding {
-			stopDesktopRuntime()
 		}
 	}) // the window's record; the runtime runs on
 
@@ -1884,8 +1874,6 @@ func (u *ui) probe() {
 		case "open":
 			c, _ := loadConfig()
 			u.switchTo(c.current())
-		case "quit":
-			mygo.App.Quit()
 		}
 	}
 }

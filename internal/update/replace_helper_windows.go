@@ -21,18 +21,19 @@ import (
 func ReplaceMain(args []string) int {
 	fs := flag.NewFlagSet("replace-install", flag.ContinueOnError)
 	target := fs.String("target", "", "iridium.exe to replace")
-	if err := fs.Parse(args); err != nil || fs.NArg() != 0 || *target == "" {
-		fmt.Fprintln(os.Stderr, "usage: iridium replace-install --target <path>")
+	version := fs.String("version", "", "installed version for Apps & Features")
+	if err := fs.Parse(args); err != nil || fs.NArg() != 0 || *target == "" || *version == "" {
+		fmt.Fprintln(os.Stderr, "usage: iridium replace-install --target <path> --version <version>")
 		return 2
 	}
-	if err := replaceInstalledBinary(*target); err != nil {
+	if err := replaceInstalledBinary(*target, *version); err != nil {
 		fmt.Fprintln(os.Stderr, "iridium replace-install:", err)
 		return 1
 	}
 	return 0
 }
 
-func replaceInstalledBinary(target string) error {
+func replaceInstalledBinary(target, version string) error {
 	target, err := filepath.Abs(target)
 	if err != nil {
 		return err
@@ -81,5 +82,5 @@ func replaceInstalledBinary(target string) error {
 		return err
 	}
 	_ = os.Remove(old)
-	return nil
+	return writeInstalledVersion(target, version)
 }

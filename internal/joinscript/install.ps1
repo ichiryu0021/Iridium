@@ -5,7 +5,7 @@
 #   & ([scriptblock]::Create((irm <this script>))) computer <address> <code>   then: a computer of that one (the line its page gives)
 # Iridium {{RELEASE}}, from {{BASE}}, checked against that release's SHA256SUMS. In
 # %LOCALAPPDATA%\Programs\Iridium (iridium.exe, ir.cmd; that folder on the user's Path), with
-# Iridium in the Start menu and on the desktop. ASCII only (irm may read it in any code page).
+# Iridium in the Start menu. ASCII only (irm may read it in any code page).
 & {
     $ErrorActionPreference = 'Stop'
     $ProgressPreference = 'SilentlyContinue'
