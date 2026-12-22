@@ -873,6 +873,20 @@ func (s *Store) DeleteAvatar(key string) error {
 	return err
 }
 
+// DeleteAvatarsPrefix takes away every image whose key starts with prefix.
+func (s *Store) DeleteAvatarsPrefix(prefix string) error {
+	if prefix == "" {
+		return nil
+	}
+	res, err := s.db.Exec(`DELETE FROM avatars WHERE substr(key, 1, ?) = ?`, len(prefix), prefix)
+	if err == nil {
+		if n, _ := res.RowsAffected(); n > 0 {
+			s.facesChanged()
+		}
+	}
+	return err
+}
+
 // Avatar is the image kept under key and its version; ok false if none.
 func (s *Store) Avatar(key string) (image []byte, version string, ok bool, err error) {
 	err = s.db.QueryRow(`SELECT image, version FROM avatars WHERE key = ?`, key).Scan(&image, &version)
@@ -1174,13 +1188,16 @@ func (s *Store) ChannelAuthorName(channel, author string) string {
 
 // ChannelTouched is when channel's last real (non-event, non-work, non-recalled) message was said
 // (ms); 0 if it has none. Work-only status rows do not bump the sidebar sort order while agents work.
+// Looked for from the newest back: the latest time of them all took every message of the channel,
+// of each channel as the list is first built.
 func (s *Store) ChannelTouched(channel string) int64 {
 	if at, ok := s.msgs.getAt(channel); ok {
 		return at
 	}
 	all, gen := s.msgs.version(channel)
 	var at int64
-	if err := s.db.QueryRow(`SELECT COALESCE(MAX(at), 0) FROM channel_messages WHERE channel = ? AND kind NOT IN ('event', 'work') AND gone = 0`, channel).Scan(&at); err == nil {
+	err := s.db.QueryRow(`SELECT at FROM channel_messages WHERE channel = ? AND kind NOT IN ('event', 'work') AND gone = 0 ORDER BY seq DESC LIMIT 1`, channel).Scan(&at)
+	if err == nil || errors.Is(err, sql.ErrNoRows) { // none: its 0 is kept too
 		s.msgs.putAt(channel, all, gen, at)
 	}
 	return at

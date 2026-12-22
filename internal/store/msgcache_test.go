@@ -94,6 +94,13 @@ func TestChannelTouchedIgnoresEvents(t *testing.T) {
 	}
 	defer s.Close()
 	const ch = "c-ev"
+	// Nothing said: 0, kept as any other, not asked again at each build of the list.
+	if got := s.ChannelTouched(ch); got != 0 {
+		t.Fatalf("touched %d with nothing said", got)
+	}
+	if at, kept := s.msgs.getAt(ch); !kept || at != 0 {
+		t.Fatalf("nothing said is not kept: %d %v", at, kept)
+	}
 	if _, _, err := s.AddChannelMessage(ChannelMessage{Channel: ch, Author: "u", Name: "u", Kind: "user", Text: "hi", At: 2000}); err != nil {
 		t.Fatal(err)
 	}

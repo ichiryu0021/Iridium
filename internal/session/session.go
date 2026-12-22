@@ -83,6 +83,10 @@ type Options struct {
 	// after the sessions are taken up and their turns go on): a turn's usage is written after it,
 	// never counted to no one for having ended before (kumo, 2026-12-06). nil: they can at once.
 	Wired <-chan struct{}
+	// Serving, if set, is closed once the daemon serves (cmd/iridium: server.Front.Ready): the
+	// records of the sessions found ended are read after it (readEnded), not beside what the start
+	// itself reads, but for those a call is still open of. nil: at once.
+	Serving <-chan struct{}
 	// QuotaEvery: how often running agents' quota windows are read, on their own, not with a turn
 	// (the user, 2026-11-06); 0 is a minute.
 	QuotaEvery time.Duration
@@ -1065,6 +1069,9 @@ func (m *Manager) Messages(id string, before, after int64) (api.MessagePage, err
 
 // Raw is Messages without the files the blocks name: what the files service reads to find them.
 func (m *Manager) Raw(id string, before, after int64) (api.MessagePage, error) {
+	if h, err := m.get(id); err == nil {
+		h.readOpened()
+	}
 	f, err := m.readable(id)
 	if err != nil {
 		return api.MessagePage{}, err
@@ -1264,22 +1271,56 @@ func (m *Manager) releaseList() {
 	m.publishList()
 }
 
-// endedBefore: h, taken up, had ended before this daemon: read after it serves.
+// endedBefore: h, taken up, had ended before this daemon: read after it serves, or as its record
+// is opened (readOpened).
 func (m *Manager) endedBefore(h *Hosted) {
+	h.unread.Store(true)
 	m.mu.Lock()
 	m.ended0 = append(m.ended0, h)
 	m.mu.Unlock()
 }
 
 // readEnded reads the records of the sessions that had ended before this daemon (endedBefore),
-// the list built once after them all: 600 records read, and the list built after each, were
-// most of a minute before the daemon served (2026-12-05).
+// once it serves (Options.Serving), the list built once after them all: 600 records read, and the
+// list built after each, were most of a minute before the daemon served (2026-12-05). Those a call
+// is still open of come first, not waiting for that: a reply cut short (the computer restarted) is
+// said, and gone on with, once its record is read (NoticeCaught), and a message sent to it before
+// that would have it at work, its reply missed.
 func (m *Manager) readEnded() {
 	defer m.wg.Done()
 	m.mu.Lock()
 	hs := m.ended0
 	m.ended0 = nil
 	m.mu.Unlock()
+	if m.o.Serving != nil {
+		calls, err := m.o.Store.OpenCalls()
+		if err != nil {
+			m.o.Logf("session: the open calls: %v", err)
+		}
+		var called, rest []*Hosted
+		for _, h := range hs {
+			if slices.ContainsFunc(calls, func(c store.Call) bool { return c.Session == h.id }) {
+				called = append(called, h)
+			} else {
+				rest = append(rest, h)
+			}
+		}
+		m.readEach(called, "with a call open")
+		select {
+		case <-m.o.Serving:
+		case <-m.ctx.Done():
+			return
+		}
+		hs = rest
+	}
+	m.readEach(hs, "once serving")
+	m.publishList()
+}
+
+// readEach reads each of hs's records as readEnded does, till the daemon goes; which says in the
+// log which of them these are.
+func (m *Manager) readEach(hs []*Hosted, which string) {
+	began, n := time.Now(), 0
 	for _, h := range hs {
 		if m.ctx.Err() != nil {
 			return
@@ -1287,11 +1328,15 @@ func (m *Manager) readEnded() {
 		if m.o.beforeEndedRead != nil {
 			m.o.beforeEndedRead(h)
 		}
-		h.readEndedBefore()
+		if h.readEndedBefore() {
+			n++
+		}
 		h.caught.Store(true)
 		h.notifyCaught()
 	}
-	m.publishList()
+	if n > 0 {
+		m.o.Logf("session: read the records of %d ended sessions %s in %s", n, which, time.Since(began).Round(time.Millisecond))
+	}
 }
 
 // SettleList waits till the list published answers every ask made before it was called (or the

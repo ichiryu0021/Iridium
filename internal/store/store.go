@@ -776,6 +776,9 @@ var schema = []string{
 	UPDATE web_sessions SET via = '' WHERE via = 'renew';`,
 	// 110: index usage(session, at) for fast startup per-session token/model queries.
 	`CREATE INDEX IF NOT EXISTS usage_session ON usage(session, at);`,
+	// 111: index the inputs not sent yet: each session reads its queue as the daemon starts, and
+	// inputs_session took it through every input the session was ever sent (Queued).
+	`CREATE INDEX inputs_pending ON inputs(session, created_at) WHERE state != 'sent';`,
 }
 
 // steps run in Go after the migration of their version, in the same transaction.
@@ -1379,9 +1382,13 @@ func (s *Store) Sender(id string) (terminal, tag string, ok bool) {
 	return api.WithDevice(api.Sender(terminal, login), device), tag, true
 }
 
+// queuedQuery is Queued's. Its state != 'sent' is inputs_pending's own condition: SQLite takes a
+// partial index only where the query says the same.
+const queuedQuery = `SELECT id, session, terminal, login, tag, device, text, state, created_at, channel, seq FROM inputs WHERE session = ? AND state != 'sent' ORDER BY created_at, rowid`
+
 // Queued is the session's inputs not sent yet, oldest first.
 func (s *Store) Queued(session string) ([]Input, error) {
-	rows, err := s.db.Query(`SELECT id, session, terminal, login, tag, device, text, state, created_at, channel, seq FROM inputs WHERE session = ? AND state != 'sent' ORDER BY created_at, rowid`, session)
+	rows, err := s.db.Query(queuedQuery, session)
 	if err != nil {
 		return nil, err
 	}

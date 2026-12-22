@@ -163,6 +163,9 @@ func (f *Front) Use(tcp, unix http.Handler) {
 	f.useOnce.Do(func() { close(f.ready) })
 }
 
+// Ready is closed once the server is in place (Use): what may wait till then does.
+func (f *Front) Ready() <-chan struct{} { return f.ready }
+
 // SetParkOnExit controls whether ServeOn parks Front back into starting mode on exit instead of
 // closing its HTTP servers (used across graceful restart teardown so listeners keep accepting).
 func (f *Front) SetParkOnExit(park bool) { f.parkOnExit.Store(park) }

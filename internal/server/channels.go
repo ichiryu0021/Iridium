@@ -1407,11 +1407,15 @@ func (s *Server) choicesOf(ctx context.Context, c caller, kind api.Agent, probe 
 // modelFaceURL returns the URL for the saved model-level face (m:<agent>:<model>) of kind + model
 // when one exists on this node.
 func (s *Server) modelFaceURL(kind api.Agent, candidates ...string) string {
+	return modelFaceURLIn(s.knownFaces(), kind, candidates...)
+}
+
+func modelFaceURLIn(faces knownFaces, kind api.Agent, candidates ...string) string {
 	for _, cand := range candidates {
 		if cand == "" || cand == "default" {
 			continue
 		}
-		if _, v, ok := s.face("", "m:"+string(kind)+":"+cand); ok {
+		if _, v, ok := faceIn(faces, "", "m:"+string(kind)+":"+cand); ok {
 			return "/v1/internal/agents/" + url.PathEscape(string(kind)) + "/avatar?model=" + url.QueryEscape(cand) + "&v=" + v
 		}
 	}
@@ -1447,9 +1451,10 @@ func (s *Server) nameChoices(out *api.AgentChoices, kind api.Agent, machine stri
 	out.Models = api.NamedModels(out.Models)
 	defer func() {
 		s.pickedEfforts(out, kind, machine)
+		faces := s.knownFaces()
 		for i := range out.Models {
 			if out.Models[i].Avatar == "" {
-				out.Models[i].Avatar = s.modelFaceURL(kind, out.Models[i].Value, out.Models[i].Resolved)
+				out.Models[i].Avatar = modelFaceURLIn(faces, kind, out.Models[i].Value, out.Models[i].Resolved)
 			}
 		}
 	}()
@@ -1855,6 +1860,16 @@ func (s *Server) memberPatch(w http.ResponseWriter, r *http.Request) {
 	// told of its own change again.
 	// A person or an app that renames it must have the right to use that session, not merely be
 	// one of this channel's people.
+	if p.Nick != nil {
+		if s.remoteChannel(ch) {
+			s.error(w, r, errRemoteManaged)
+			return
+		}
+		if id, ok := s.sessionOf(member); ok && s.remoteChannel(id) {
+			s.error(w, r, errRemoteManaged)
+			return
+		}
+	}
 	if p.Nick != nil && c.session != "" {
 		defer s.toldNow(c.session, member, "nick")
 	} else if p.Nick != nil {
@@ -2061,6 +2076,10 @@ func (s *Server) avatarPut(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := s.inChannel(c, ch); err != nil {
 		s.error(w, r, err)
+		return
+	}
+	if s.remoteChannel(ch) {
+		s.error(w, r, errRemoteManaged)
 		return
 	}
 	// An image, or none: not the emoji or the colour it may have had. An agent's, its model's too.
